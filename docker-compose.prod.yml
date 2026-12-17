@@ -1,0 +1,46 @@
+# Production-надстройка (ТЗ 16, 25): запуск поверх основного файла.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Отличия от разработки: HTTPS на домене (Let's Encrypt), порты БД/backend наружу не публикуются,
+# пароль БД берётся из .env (не из репозитория), Swagger отключён, контейнеры перезапускаются сами.
+#
+# Нужен корневой файл .env (не коммитится; шаблон — .env.prod.example):
+#   APP_DOMAIN, POSTGRES_PASSWORD, APP_DB_PASSWORD
+# и backend/.env (JWT_SECRET_KEY, ADMIN_*, OPENAI_API_KEY ...).
+#
+# Роли БД (ТЗ 14.3): миграции выполняет владелец БД (MIGRATION_DATABASE_URL), а приложение во время
+# работы подключается ролью app_user — только SELECT/INSERT/UPDATE/DELETE, без права менять схему.
+# Роль создаёт миграция 0003 при старте backend (по переменной APP_DB_PASSWORD).
+# Требуется Docker Compose >= 2.24 (тег !reset).
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  backend:
+    environment:
+      APP_ENV: production
+      DOCS_ENABLED: "false"
+      MIGRATION_DATABASE_URL: postgresql+psycopg://biblioteka:${POSTGRES_PASSWORD}@db:5432/biblioteka
+      DATABASE_URL: postgresql+psycopg://app_user:${APP_DB_PASSWORD:?задайте APP_DB_PASSWORD в .env}@db:5432/biblioteka
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      CORS_ORIGINS: https://${APP_DOMAIN:?задайте APP_DOMAIN в .env}
+      SEED_DEMO_DATA: "false"
+    ports: !reset []        # Swagger/метрики снаружи недоступны
+    restart: unless-stopped
+
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      NGINX_ENVSUBST_FILTER: APP_
+    volumes:
+      - ./frontend/nginx.prod.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    restart: unless-stopped

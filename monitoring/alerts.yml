@@ -1,0 +1,28 @@
+# Правила оповещений. Начальные пороги из ТЗ 25.4 — корректируйте после наблюдения за нагрузкой.
+# Доставка в Telegram — через Alertmanager или Grafana Alerting [УТОЧНИТЬ: токен бота и chat_id].
+groups:
+  - name: biblioteka
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Доля ответов 5xx выше 1% за 5 минут"
+
+      - alert: SlowP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 времени ответа выше 500 мс (целевой порог ТЗ)"
+
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Backend не отдаёт метрики"

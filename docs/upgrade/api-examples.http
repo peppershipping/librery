@@ -1,0 +1,56 @@
+### Примеры запросов (VS Code: расширение «REST Client»; запускайте по порядку)
+@host = http://localhost:8080/api/v1
+
+### 1. Регистрация
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{ "username": "anna", "email": "anna@example.com", "password": "Secret123!" }
+
+### 2. Вход — сохраните access_token и refresh_token из ответа
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "username": "anna", "password": "Secret123!" }
+
+### 3. Текущий пользователь
+@token = ВСТАВЬТЕ_ACCESS_TOKEN
+GET {{host}}/auth/me
+Authorization: Bearer {{token}}
+
+### 4. Каталог (гость): поиск, фильтр, пагинация
+GET {{host}}/books/search?q=дюна&limit=5
+
+### 5. Повторный запрос с ETag из ответа выше — вернётся 304 без тела
+GET {{host}}/books/search?q=дюна&limit=5
+If-None-Match: ВСТАВЬТЕ_ETAG
+
+### 6. Добавить книгу в библиотеку
+POST {{host}}/library
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "book_id": 1, "status": "read" }
+
+### 7. Оценить прочитанную книгу
+POST {{host}}/books/1/rating
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "plot": 9, "characters": 9, "style": 8 }
+
+### 8. Рекомендации
+GET {{host}}/recommendations
+Authorization: Bearer {{token}}
+
+### 9. Обновить токены
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refresh_token": "ВСТАВЬТЕ_REFRESH_TOKEN" }
+
+### 10. Выход (отзыв refresh-токена)
+POST {{host}}/auth/logout
+Content-Type: application/json
+
+{ "refresh_token": "ВСТАВЬТЕ_REFRESH_TOKEN" }

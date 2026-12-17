@@ -1,0 +1,11 @@
+# Включает HTTPS поверх основного стека (ТЗ №22, п. 7.2):
+#   1) создайте сертификаты:  scripts/gen-certs.sh   (команда для Windows — в README)
+#   2) docker compose -f docker-compose.yml -f docker-compose.tls.yml up --build
+# Приложение: https://localhost:8443   (http://localhost:8080 перенаправляет на HTTPS)
+services:
+  nginx:
+    ports:
+      - "8443:443"
+    volumes:
+      - ./frontend/nginx.tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro

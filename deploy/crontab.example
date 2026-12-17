@@ -1,0 +1,7 @@
+# crontab -e (пользователь deploy). Пути замените на реальные.
+# Ежедневная резервная копия в 03:10, внешняя копия — через S3_URI
+10 3 * * *  cd /opt/library-app && S3_URI=s3://CHANGE-ME/biblioteka COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml" bash deploy/backup.sh >>/var/log/biblioteka-backup.log 2>&1
+# Продление сертификата Let's Encrypt — ежедневно в 04:30
+30 4 * * *  cd /opt/library-app && bash deploy/renew-certs.sh >>/var/log/biblioteka-certs.log 2>&1
+# Раз в неделю — проверка, что последнюю копию можно восстановить
+0 5 * * 1   cd /opt/library-app && bash deploy/restore.sh --test "$(ls -t backups/*.dump | head -1)" >>/var/log/biblioteka-restore-test.log 2>&1

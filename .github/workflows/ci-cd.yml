@@ -1,0 +1,105 @@
+# CI/CD «Библиотеки» (ТЗ 26). CI — на каждый push и pull request; production-деплой — только из main
+# и только после успешных backend и frontend, с подтверждением окружения production (Environment approval).
+# Секреты (Settings -> Secrets): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY. В YAML и репозитории секретов нет.
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read          # минимальные права GITHUB_TOKEN
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: biblioteka
+          POSTGRES_PASSWORD: biblioteka
+          POSTGRES_DB: biblioteka_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U biblioteka -d biblioteka_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://biblioteka:biblioteka@localhost:5432/biblioteka_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Установка зависимостей
+        run: pip install -r requirements-dev.txt
+      - name: Статический анализ (Ruff)
+        run: ruff check .
+      - name: Модульные и интеграционные тесты (pytest + покрытие)
+        run: pytest --cov=app --cov-report=xml --cov-report=term --cov-fail-under=80
+      - name: Отчёт покрытия как артефакт
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Установка зависимостей
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: Проверка типов TypeScript
+        run: npm run typecheck
+      - name: Проверка форматирования (Prettier)
+        run: npm run format:check
+      - name: Тесты (Vitest + Testing Library)
+        run: npm run test:coverage
+      - name: Production-сборка
+        run: npm run build
+      - name: Сборка и отчёт покрытия как артефакты
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-and-coverage
+          path: |
+            frontend/dist
+            frontend/coverage
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    environment: production       # включите Required reviewers в настройках окружения
+    steps:
+      - name: "Деплой по SSH (deploy/deploy.sh: backup, сборка, миграции, healthcheck, авто-откат)"
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          script: |
+            cd /opt/library-app
+            DEPLOY_REF=${{ github.sha }} bash deploy/deploy.sh

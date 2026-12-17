@@ -1,0 +1,19 @@
+# Настройки линтера и форматирования backend (ТЗ 23.3, 24.1): Ruff.
+# Запуск: ruff check .
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",   # длину строк контролирует formatter
+    "B008",   # Depends()/Query() в аргументах — штатный приём FastAPI
+    "B904",   # HTTPException внутри except: исходная причина в ответ клиенту не попадает
+    "UP042",  # str+Enum: значение ENUM в БД и JSON должно оставаться строкой
+    "UP046",  # Generic[T] в Page: совместимость с Pydantic и FastAPI
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
